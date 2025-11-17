@@ -1,7 +1,7 @@
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState } from 'react';
 import { fetchDailyQuizQuestions } from './services/geminiService';
-import { QuizQuestion, UserAnswer, GameState, AnswerFeedback } from './types';
+import { QuizQuestion, UserAnswer, GameState, AnswerFeedback, Difficulty } from './types';
 import ProgressBar from './components/ProgressBar';
 import { CheckCircleIcon, XCircleIcon, SparklesIcon } from './components/icons';
 
@@ -12,28 +12,40 @@ const App: React.FC = () => {
   const [userAnswers, setUserAnswers] = useState<UserAnswer[]>([]);
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<AnswerFeedback>(AnswerFeedback.None);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty>(Difficulty.Intermediate);
 
-  const loadQuestions = useCallback(async () => {
+  const handleStartQuiz = async () => {
     setIsLoading(true);
     setError(null);
+    setCurrentQuestionIndex(0);
+    setUserAnswers([]);
+    setSelectedAnswer(null);
+    setFeedback(AnswerFeedback.None);
+
     try {
       const today = new Date().toISOString().split('T')[0];
-      const storedData = localStorage.getItem('dailyEnglishQuiz');
+      const storageKey = `dailyEnglishQuiz-${selectedDifficulty}`;
+      const storedData = localStorage.getItem(storageKey);
       
       if (storedData) {
         const { date, questions: storedQuestions } = JSON.parse(storedData);
         if (date === today && storedQuestions.length > 0) {
           setQuestions(storedQuestions);
+          setGameState(GameState.Playing);
           setIsLoading(false);
           return;
         }
       }
 
-      const newQuestions = await fetchDailyQuizQuestions();
+      const newQuestions = await fetchDailyQuizQuestions(selectedDifficulty);
+      if (!newQuestions || newQuestions.length === 0) {
+        throw new Error("The API returned no questions. Please try again.");
+      }
       setQuestions(newQuestions);
-      localStorage.setItem('dailyEnglishQuiz', JSON.stringify({ date: today, questions: newQuestions }));
+      localStorage.setItem(storageKey, JSON.stringify({ date: today, questions: newQuestions }));
+      setGameState(GameState.Playing);
     } catch (err) {
       if (err instanceof Error) {
         setError(err.message);
@@ -43,18 +55,6 @@ const App: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, []);
-
-  useEffect(() => {
-    loadQuestions();
-  }, [loadQuestions]);
-
-  const handleStartQuiz = () => {
-    setGameState(GameState.Playing);
-    setCurrentQuestionIndex(0);
-    setUserAnswers([]);
-    setSelectedAnswer(null);
-    setFeedback(AnswerFeedback.None);
   };
 
   const handleAnswerSelect = (answer: string) => {
@@ -101,27 +101,46 @@ const App: React.FC = () => {
       <p className="text-lg text-gray-300 mb-8">
         A new set of 6 questions every day to sharpen your mind.
       </p>
+
+      <div className="my-10">
+        <h2 className="text-xl text-gray-400 mb-4 font-semibold">Choose your difficulty</h2>
+        <div className="flex justify-center items-center gap-2 md:gap-4 flex-wrap">
+          {Object.values(Difficulty).map((level) => (
+            <button
+              key={level}
+              onClick={() => setSelectedDifficulty(level)}
+              className={`font-bold py-2 px-6 rounded-full text-lg transition duration-300 ease-in-out transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-gray-900 focus:ring-indigo-400 ${
+                selectedDifficulty === level
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-gray-700 hover:bg-gray-600 text-gray-300'
+              }`}
+            >
+              {level}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {isLoading ? (
          <div className="flex justify-center items-center space-x-2">
             <div className="w-4 h-4 rounded-full bg-indigo-400 animate-pulse"></div>
             <div className="w-4 h-4 rounded-full bg-indigo-400 animate-pulse delay-200"></div>
             <div className="w-4 h-4 rounded-full bg-indigo-400 animate-pulse delay-400"></div>
-            <span className="ml-2 text-gray-300">Generating today's quiz...</span>
+            <span className="ml-2 text-gray-300">Generating your quiz...</span>
          </div>
       ) : error ? (
-        <div className="bg-red-900/50 border border-red-700 text-red-300 px-4 py-3 rounded-lg">
+        <div className="bg-red-900/50 border border-red-700 text-red-300 px-4 py-3 rounded-lg max-w-md mx-auto">
           <p className="font-bold">Oops! Something went wrong.</p>
           <p>{error}</p>
-          <button onClick={loadQuestions} className="mt-4 px-4 py-2 bg-red-600 hover:bg-red-700 rounded-md">Try Again</button>
+          <button onClick={handleStartQuiz} className="mt-4 px-4 py-2 bg-red-600 hover:bg-red-700 rounded-md">Try Again</button>
         </div>
       ) : (
         <button
           onClick={handleStartQuiz}
-          disabled={questions.length === 0}
-          className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-8 rounded-full text-xl transition duration-300 ease-in-out transform hover:scale-105 disabled:bg-gray-600 disabled:cursor-not-allowed disabled:transform-none flex items-center justify-center mx-auto"
+          className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-8 rounded-full text-xl transition duration-300 ease-in-out transform hover:scale-105 flex items-center justify-center mx-auto"
         >
           <SparklesIcon className="w-6 h-6 mr-2" />
-          Start Today's Quiz
+          Start Quiz
         </button>
       )}
     </div>
@@ -224,8 +243,13 @@ const App: React.FC = () => {
           </div>
         ))}
       </div>
-
-      <p className="text-lg text-gray-400 mt-8">Come back tomorrow for a new set of questions!</p>
+      <button
+        onClick={() => setGameState(GameState.Start)}
+        className="mt-6 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-8 rounded-full text-lg transition duration-300"
+      >
+        Play Again
+      </button>
+      <p className="text-sm text-gray-400 mt-6">Come back tomorrow for a new set of questions!</p>
     </div>
   );
 

@@ -23,3 +23,9 @@ export enum AnswerFeedback {
   Correct,
   Incorrect
 }
+
+export enum Difficulty {
+    Beginner = "Beginner",
+    Intermediate = "Intermediate",
+    Advanced = "Advanced",
+}

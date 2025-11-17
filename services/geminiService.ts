@@ -1,13 +1,13 @@
 
 import { GoogleGenAI, Type } from "@google/genai";
-import { QuizQuestion } from '../types';
+import { QuizQuestion, Difficulty } from '../types';
 
-const fetchDailyQuizQuestions = async (): Promise<QuizQuestion[]> => {
+const fetchDailyQuizQuestions = async (difficulty: Difficulty): Promise<QuizQuestion[]> => {
   try {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
 
     const prompt = `
-    Generate 6 unique, intermediate-level English quiz questions.
+    Generate 6 unique, ${difficulty.toLowerCase()}-level English quiz questions.
     Provide them in a valid JSON array format.
     Each question object in the array must have three properties:
     1. "question": A string for the question text. It can be a fill-in-the-blank (using "___"), a vocabulary definition, or a grammar challenge.
